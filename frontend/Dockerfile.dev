@@ -1,0 +1,14 @@
+FROM node:20-alpine
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+# npm install instead of npm ci — tolerates minor lock file drift
+# and updates the lock file in place if needed
+RUN npm install
+
+COPY tsconfig.json vite.config.ts tailwind.config.js postcss.config.js ./
+COPY index.html ./
+COPY src ./src
+
+EXPOSE 3000
+CMD ["npx", "vite", "--host", "--clearScreen", "false"]

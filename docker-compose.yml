@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fnb_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fnb_hq
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    ports:
+      - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fnb_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: fnb_hq
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    ports:
+      - '4000:4000'
+
+  # Production — Nginx serving the pre-built React bundle
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: fnb_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '3000:80'
+    profiles:
+      - prod
+
+  # Dev — Vite HMR dev server with hot reload
+  # Usage: docker compose --profile dev up --build
+  # No local npm install needed — the container handles everything.
+  # Changes to ./frontend/src reload the browser instantly.
+  # To add a new npm package: update package.json, then re-run the command above.
+  frontend-dev:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: fnb_frontend_dev
+    volumes:
+      # Mount source files so edits reflect immediately
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/tailwind.config.js:/app/tailwind.config.js
+      - ./frontend/postcss.config.js:/app/postcss.config.js
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+    ports:
+      - '3000:3000'
+    depends_on:
+      - backend
+    profiles:
+      - dev
+
+volumes:
+  pg_data:
